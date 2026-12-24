@@ -146,7 +146,7 @@ dialog p { margin: 0; color: var(--soft); }
 
 <dialog id="listDialog">
   <h2>學生名單</h2>
-  <p>一行一位，可直接貼上。名單只存在講台桌機的瀏覽器。</p>
+  <p>一行一位，可直接貼上。名單只存在講台桌機，關閉桌機的分頁就會清除。</p>
   <textarea id="names" aria-label="學生名單，一行一位"></textarea>
   <label class="check"><input type="checkbox" id="repeat">允許重複抽中</label>
   <p id="listInfo"></p>
@@ -221,7 +221,8 @@ function startHost() {
     { title: '換成自己的教材', text: '在 PowerPoint 選「另存新檔」，格式選 PNG，匯出所有投影片。\n再按下方「開啟投影片圖片」，一次選取全部圖片。' },
     { title: '準備抽籤', text: '按「名單」貼上學生姓名，一行一位。\n再按「抽籤」，結果會顯示在這個畫面。' },
   ];
-  const roster = Object.assign({ names: [], repeat: false, drawn: [] }, store('localStorage', 'roster'));
+  // 存在 sessionStorage：重新整理仍在，關閉分頁就清除，避免共用電腦留下學生姓名
+  const roster = Object.assign({ names: [], repeat: false, drawn: [] }, store('sessionStorage', 'roster'));
   let page = 0, winner = '', showing = false, message = '';
   let session = store('sessionStorage', 'pairing') || { code: randomText(6), token: null };
   let peer, conn = null, lastSeen = 0, pairOpen = true, online = false, problem = '';
@@ -297,7 +298,7 @@ function startHost() {
       if (!roster.names.includes(winner)) { winner = ''; showing = false; }
       if (message) { message = ''; showing = false; }
     } else return;
-    store('localStorage', 'roster', roster);
+    store('sessionStorage', 'roster', roster);
     render();
   }
   act = run;
@@ -500,6 +501,7 @@ function startRemote(scanned) {
 }
 
 /* ---------- 進入點 ---------- */
+store('localStorage', 'roster', null); // 清掉舊版長期保存的名單
 const scan = location.hash.match(/^#r=([A-Z2-9]{6})$/i);
 if (scan) startRemote(scan[1].toUpperCase());
 else if (location.hash === '#host') startHost();
