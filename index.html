@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>教室投影遙控與抽籤</title>
+<style>
+:root {
+  --ink: #16232e; --soft: #52616d; --line: #c9d2d8; --bg: #edf1f3; --card: #fff;
+  --main: #14568c; --draw: #b8410b; --ok: #1d7a46; --bad: #b3261e; --wait: #8a5a00;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.5; }
+button { font: inherit; font-weight: 700; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; touch-action: manipulation; }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.main { background: var(--main); border-color: var(--main); color: #fff; }
+button.draw { background: var(--draw); border-color: var(--draw); color: #fff; }
+:focus-visible { outline: 3px solid #f2a33a; outline-offset: 2px; }
+.status { font-weight: 700; white-space: nowrap; }
+.status::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .4em; background: currentColor; }
+.status.on { color: var(--ok); } .status.off { color: var(--bad); } .status.wait { color: var(--wait); }
+
+/* 選擇角色 */
+#home { max-width: 760px; margin: 0 auto; padding: 8vh 20px 32px; }
+#home h1 { font-size: clamp(1.7rem, 5vw, 2.5rem); line-height: 1.25; margin: 0 0 8px; }
+#home p { color: var(--soft); margin: 0 0 28px; }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.roles button { text-align: left; padding: 24px; font-size: 1.3rem; }
+.roles small { display: block; font-size: 1rem; font-weight: 400; margin-top: 4px; }
+
+/* 桌機 */
+#host { height: 100%; display: flex; flex-direction: column; }
+#stage { flex: 1; min-height: 0; position: relative; background: #fff; overflow: hidden; }
+#slide { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 5vh 8vw; }
+#slide h2 { font-size: clamp(2rem, 6vw, 6rem); line-height: 1.2; margin: 0 0 3vh; }
+#slide p { font-size: clamp(1.2rem, 3vw, 3rem); margin: 0; white-space: pre-line; }
+#slide.image { padding: 0; background: #000; }
+#slide img { width: 100%; height: 100%; object-fit: contain; }
+#winner { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; background: var(--draw); color: #fff; text-align: center; padding: 4vw; }
+#winner span { font-size: clamp(1.2rem, 3vw, 2.5rem); }
+#winner b { font-size: clamp(3.5rem, 14vw, 14rem); line-height: 1.1; overflow-wrap: anywhere; }
+#pair { position: absolute; top: 20px; right: 20px; width: 250px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px #16232e33; text-align: center; }
+#qr svg { width: 100%; height: auto; display: block; }
+#code { font: 700 2rem/1.3 Consolas, Menlo, monospace; letter-spacing: .12em; }
+#pair p { margin: 4px 0 10px; font-size: .95rem; color: var(--soft); }
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--bg); }
+#bar .page { font-weight: 700; min-width: 5em; text-align: center; font-variant-numeric: tabular-nums; }
+#bar .gap { flex: 1; }
+
+/* 平板 */
+#remote { min-height: 100%; height: 100dvh; display: flex; flex-direction: column; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+#remote header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#notice { margin: 0; padding: 10px 14px; border-radius: 8px; background: #fbe4e2; color: #7d1a14; font-weight: 700; }
+#join { margin: auto; width: 100%; max-width: 380px; }
+#join label { font-size: 1.3rem; font-weight: 700; }
+#join p { color: var(--soft); }
+#join input { width: 100%; margin: 10px 0; padding: 12px; font: 700 2rem Consolas, Menlo, monospace; letter-spacing: .15em; text-align: center; text-transform: uppercase; border: 2px solid var(--line); border-radius: 8px; }
+#join button { width: 100%; font-size: 1.2rem; min-height: 56px; }
+#pad { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: 1fr 2fr; grid-template-rows: auto minmax(160px, 1fr) auto auto; }
+#pad .page { grid-column: 1 / -1; text-align: center; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#pad .turn { font-size: clamp(1.4rem, 5vw, 2.4rem); }
+#result { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+#result b { display: block; font-size: 2rem; line-height: 1.25; overflow-wrap: anywhere; }
+#result small { color: var(--soft); font-size: .95rem; }
+#pad .tools { grid-column: 1 / -1; display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+#pad .tools button { min-height: 76px; font-size: 1.3rem; }
+@media (orientation: landscape) and (max-height: 560px) {
+  #remote { height: auto; }
+}
+
+/* 名單 */
+dialog { width: min(520px, calc(100vw - 24px)); max-height: 94vh; border: 0; border-radius: 12px; padding: 20px; color: var(--ink); }
+dialog::backdrop { background: #16232e99; }
+dialog h2 { margin: 0 0 4px; }
+dialog textarea { width: 100%; height: 34vh; margin: 8px 0; padding: 12px; font: inherit; font-size: 1.1rem; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+dialog label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+dialog input[type=checkbox] { width: 22px; height: 22px; }
+dialog .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+dialog p { margin: 0; color: var(--soft); }
+</style>
+</head>
+<body>
+
+<main id="home" hidden>
+  <h1>教室投影遙控與抽籤</h1>
+  <p>兩台裝置開啟同一個網址，並連上同一個 Wi-Fi。先開桌機，再用平板掃描 QR Code。</p>
+  <div class="roles">
+    <button class="main" id="asHost">這台是講台桌機<small>顯示投影片與配對碼</small></button>
+    <button id="asRemote">這台是平板遙控器<small>翻頁、抽籤、編輯名單</small></button>
+  </div>
+</main>
+
+<main id="host" hidden>
+  <div id="stage">
+    <div id="slide"></div>
+    <div id="winner" role="status" hidden><span>抽中</span><b id="winnerName"></b><button data-act="hide">關閉結果</button></div>
+    <aside id="pair" hidden>
+      <div id="qr"></div>
+      <div id="code"></div>
+      <p id="pairHint"></p>
+      <button id="newCode">重新產生配對碼</button>
+    </aside>
+  </div>
+  <div id="bar">
+    <button data-act="prev">上一頁</button>
+    <span class="page" data-page></span>
+    <button data-act="next">下一頁</button>
+    <button class="draw" data-act="draw">抽籤</button>
+    <button data-open-list>名單</button>
+    <button id="openImages">開啟投影片圖片</button>
+    <input type="file" id="files" accept="image/*" multiple hidden>
+    <span class="gap"></span>
+    <span class="status wait" id="hostStatus" role="status">連線中</span>
+    <button id="togglePair">配對資訊</button>
+  </div>
+</main>
+
+<main id="remote" hidden>
+  <header><strong>投影遙控器</strong><span class="status off" id="remoteStatus" role="status">未連線</span></header>
+  <p id="notice" role="alert" hidden></p>
+  <form id="join">
+    <label for="codeInput">輸入桌機上的配對碼</label>
+    <input id="codeInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <button class="main">連線</button>
+    <p>也可以直接用平板相機掃描桌機上的 QR Code。</p>
+  </form>
+  <section id="pad" hidden>
+    <div class="page" data-page></div>
+    <button class="turn" data-act="prev">上一頁</button>
+    <button class="turn main" data-act="next">下一頁</button>
+    <div id="result">
+      <div><small id="resultInfo"></small><b id="resultName"></b></div>
+      <button data-act="hide" id="hideResult">關閉結果</button>
+    </div>
+    <div class="tools">
+      <button class="draw" data-act="draw">抽籤</button>
+      <button data-open-list>名單</button>
+    </div>
+    <button id="leave" style="grid-column:1/-1">重新配對</button>
+  </section>
+</main>
+
+<dialog id="listDialog">
+  <h2>學生名單</h2>
+  <p>一行一位，可直接貼上。名單只存在講台桌機的瀏覽器。</p>
+  <textarea id="names" aria-label="學生名單，一行一位"></textarea>
+  <label class="check"><input type="checkbox" id="repeat">允許重複抽中</label>
+  <p id="listInfo"></p>
+  <div class="row">
+    <button class="main" id="saveList">儲存</button>
+    <button id="closeList">取消</button>
+    <button id="resetRound" data-act="reset">重新開始這一輪</button>
+    <button id="clearList">清空</button>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const PREFIX = 'classroom-slide-remote-';
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉易混淆的 I O 0 1
+// 只用 STUN 找路徑、不用轉送伺服器：名單與指令只在兩台裝置之間傳送
+const PEER_OPTIONS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } };
+const PING_MS = 2000, DEAD_MS = 7000;
+
+const store = (area, key, value) => { // 儲存被瀏覽器封鎖時仍可使用，只是不會記住
+  try {
+    if (value === undefined) return JSON.parse(window[area].getItem(key));
+    if (value === null) window[area].removeItem(key);
+    else window[area].setItem(key, JSON.stringify(value));
+  } catch { return null; }
+};
+const randomInt = n => { // 無偏差的隨機整數 0..n-1
+  const limit = Math.floor(2 ** 32 / n) * n, buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return buf[0] % n;
+};
+const randomText = n => Array.from({ length: n }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+const setStatus = (el, kind, text) => { el.className = 'status ' + kind; el.textContent = text; };
+
+let act = () => {};      // 執行或送出指令，由桌機／平板各自設定
+let view = null;         // 目前要顯示的狀態
+
+/* ---------- 名單視窗（桌機與平板共用） ---------- */
+const parseNames = text => text.split(/[\n\r\t,，、;；]+/).map(s => s.trim()).filter(Boolean).slice(0, 500).map(s => s.slice(0, 40));
+const listInfo = () => { $('listInfo').textContent = `共 ${parseNames($('names').value).length} 位`; };
+function openList() {
+  if (!view) return;
+  $('names').value = view.names.join('\n');
+  $('repeat').checked = view.repeat;
+  listInfo();
+  $('listDialog').showModal();
+}
+$('names').oninput = listInfo;
+$('closeList').onclick = () => $('listDialog').close();
+$('clearList').onclick = () => { $('names').value = ''; listInfo(); $('names').focus(); };
+$('saveList').onclick = () => {
+  act('list', { names: parseNames($('names').value), repeat: $('repeat').checked });
+  $('listDialog').close();
+};
+document.querySelectorAll('[data-open-list]').forEach(b => b.onclick = openList);
+document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+  act(b.dataset.act);
+  if (b.id === 'resetRound') $('listDialog').close();
+});
+const showPage = () => document.querySelectorAll('[data-page]').forEach(e => e.textContent = `${view.page + 1} / ${view.total}`);
+
+/* ---------- 桌機 ---------- */
+function startHost() {
+  $('host').hidden = false;
+  document.title = '桌機｜教室投影遙控與抽籤';
+
+  let slides = [
+    { title: '教室投影遙控', text: '用平板掃描右上角的 QR Code，就能遙控這裡的投影片。' },
+    { title: '換成自己的教材', text: '在 PowerPoint 選「另存新檔」，格式選 PNG，匯出所有投影片。\n再按下方「開啟投影片圖片」，一次選取全部圖片。' },
+    { title: '準備抽籤', text: '按「名單」貼上學生姓名，一行一位。\n再按「抽籤」，結果會顯示在這個畫面。' },
+  ];
+  const roster = Object.assign({ names: [], repeat: false, drawn: [] }, store('localStorage', 'roster'));
+  let page = 0, winner = '', showing = false, message = '';
+  let session = store('sessionStorage', 'pairing') || { code: randomText(6), token: null };
+  let peer, conn = null, lastSeen = 0, pairOpen = true, online = false, problem = '';
+
+  // 以次數比對，同名學生也各算一位
+  const remaining = () => {
+    const pool = roster.names.slice();
+    roster.drawn.forEach(n => { const i = pool.indexOf(n); if (i >= 0) pool.splice(i, 1); });
+    return pool;
+  };
+  const connected = () => !!(conn && conn.open);
+
+  function render() {
+    view = { page, total: slides.length, names: roster.names, repeat: roster.repeat, left: remaining().length, winner, showing, message };
+    const s = slides[page], el = $('slide');
+    el.className = s.url ? 'image' : '';
+    if (s.url) {
+      const img = new Image(); img.src = s.url; img.alt = s.title; el.replaceChildren(img);
+    } else {
+      const h = document.createElement('h2'), p = document.createElement('p');
+      h.textContent = s.title; p.textContent = s.text; el.replaceChildren(h, p);
+    }
+    showPage();
+    $('winner').hidden = !showing;
+    $('winner').querySelector('span').textContent = message || '抽中';
+    $('winnerName').textContent = message ? '' : winner;
+    renderPairing();
+    if (connected()) conn.send({ t: 'state', view });
+  }
+
+  function renderPairing() {
+    if (connected()) setStatus($('hostStatus'), 'on', '平板已連線');
+    else if (problem) setStatus($('hostStatus'), 'off', problem);
+    else if (!online) setStatus($('hostStatus'), 'wait', '連線中');
+    else if (session.token) setStatus($('hostStatus'), 'off', '平板已中斷，等待重新連線');
+    else setStatus($('hostStatus'), 'wait', '等待平板配對');
+    $('pair').hidden = !pairOpen;
+    $('code').textContent = session.code;
+    $('pairHint').textContent = session.token ? '已配對一台平板。要換平板，請重新產生配對碼。' : '用平板掃描，或輸入配對碼';
+    $('qr').hidden = !!session.token;
+  }
+
+  function drawQr() {
+    if (typeof qrcode === 'undefined') { $('qr').textContent = 'QR Code 無法載入，請改用配對碼'; return; }
+    const q = qrcode(0, 'M');
+    q.addData(location.href.split('#')[0] + '#r=' + session.code);
+    q.make();
+    $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  }
+
+  function run(name, value) {
+    if (name === 'prev' || name === 'next') {
+      page = Math.min(slides.length - 1, Math.max(0, page + (name === 'next' ? 1 : -1)));
+      showing = false;
+    } else if (name === 'draw') {
+      showing = true;
+      if (!roster.names.length) message = '名單是空的，請先新增學生';
+      else {
+        message = '';
+        let pool = roster.repeat ? roster.names : remaining();
+        if (!pool.length) { roster.drawn = []; pool = roster.names; } // 全部抽完，開始新的一輪
+        winner = pool[randomInt(pool.length)];
+        if (!roster.repeat) roster.drawn.push(winner);
+      }
+    } else if (name === 'hide') showing = false;
+    else if (name === 'reset') { roster.drawn = []; winner = ''; showing = false; }
+    else if (name === 'list' && value && Array.isArray(value.names)) {
+      roster.names = parseNames(value.names.join('\n'));
+      roster.repeat = !!value.repeat;
+      // 只留下仍在名單上的已抽紀錄，刪掉再加回的學生可重新被抽
+      const pool = roster.names.slice();
+      roster.drawn = roster.drawn.filter(n => { const i = pool.indexOf(n); if (i < 0) return false; pool.splice(i, 1); return true; });
+      if (!roster.names.includes(winner)) { winner = ''; showing = false; }
+      if (message) { message = ''; showing = false; }
+    } else return;
+    store('localStorage', 'roster', roster);
+    render();
+  }
+  act = run;
+
+  function onConnection(c) {
+    let trusted = false; // 通過配對前，任何指令都不執行
+    const timer = setTimeout(() => { if (!trusted) c.close(); }, 10000);
+    c.on('data', m => {
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'hello') {
+        if (typeof m.token !== 'string' || m.token.length < 20 || (session.token && session.token !== m.token)) {
+          c.send({ t: 'reject' });
+          setTimeout(() => c.close(), 500);
+          return;
+        }
+        trusted = true;
+        const first = !session.token;
+        session.token = m.token;
+        store('sessionStorage', 'pairing', session);
+        const old = conn;
+        conn = c; lastSeen = Date.now();
+        if (old && old !== c) old.close();
+        if (first) pairOpen = false;
+        render();
+      } else if (trusted && c === conn) {
+        lastSeen = Date.now();
+        if (m.t === 'ping') c.send({ t: 'pong' });
+        else if (m.t === 'cmd') { run(m.name, m.value); c.send({ t: 'ack', id: m.id }); }
+      }
+    });
+    c.on('close', () => { clearTimeout(timer); if (c === conn) { conn = null; renderPairing(); } });
+    c.on('error', () => c.close());
+  }
+
+  function openPeer() {
+    online = false; problem = '';
+    const p = peer = new Peer(PREFIX + session.code, PEER_OPTIONS);
+    p.on('open', () => { if (p === peer) { online = true; problem = ''; renderPairing(); } });
+    p.on('connection', c => { if (p === peer) onConnection(c); else c.close(); });
+    p.on('disconnected', () => { // 已連上的平板不受影響，只是重新登記配對碼
+      if (p !== peer || p.destroyed) return;
+      online = false; renderPairing();
+      setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 3000);
+    });
+    p.on('error', e => {
+      if (p !== peer || e.type === 'peer-unavailable' || e.type === 'webrtc') return;
+      problem = e.type === 'browser-incompatible' ? '此瀏覽器不支援連線' : '配對服務連不上，重試中';
+      renderPairing();
+      if (e.type !== 'browser-incompatible') setTimeout(() => {
+        if (p !== peer || online) return;
+        if (p.destroyed) openPeer(); else if (p.disconnected) p.reconnect();
+      }, 4000);
+    });
+  }
+
+  $('newCode').onclick = () => {
+    const old = peer;
+    session = { code: randomText(6), token: null };
+    store('sessionStorage', 'pairing', session);
+    conn = null; peer = null;
+    if (old) old.destroy();
+    drawQr();
+    if (typeof Peer !== 'undefined') openPeer();
+    renderPairing();
+  };
+  $('togglePair').onclick = () => { pairOpen = !pairOpen; renderPairing(); };
+  $('openImages').onclick = () => $('files').click();
+  $('files').onchange = e => {
+    const files = [...e.target.files].filter(f => f.type.startsWith('image/'));
+    e.target.value = '';
+    if (!files.length) return;
+    files.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant', { numeric: true }));
+    slides.forEach(s => s.url && URL.revokeObjectURL(s.url));
+    slides = files.map(f => ({ title: f.name, url: URL.createObjectURL(f) }));
+    page = 0; showing = false; render();
+  };
+  addEventListener('keydown', e => {
+    if ($('listDialog').open || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); run('next'); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); run('prev'); }
+  });
+  setInterval(() => {
+    if (conn && Date.now() - lastSeen > DEAD_MS) { const c = conn; conn = null; c.close(); renderPairing(); }
+  }, 1000);
+
+  store('sessionStorage', 'pairing', session);
+  pairOpen = !session.token;
+  drawQr();
+  if (typeof Peer === 'undefined') problem = '連線元件載入失敗，請重新整理'; else openPeer();
+  render();
+}
+
+/* ---------- 平板 ---------- */
+function startRemote(scanned) {
+  $('remote').hidden = false;
+  document.title = '遙控器｜教室投影遙控與抽籤';
+  let saved = store('localStorage', 'remote');
+  let peer = null, conn = null, ready = false, lastSeen = 0, startedAt = 0, retry = 0, nextId = 1;
+  const pending = new Map();
+
+  const notice = text => { $('notice').textContent = text; $('notice').hidden = !text; };
+  function render() {
+    $('join').hidden = !!saved;
+    $('pad').hidden = !saved;
+    document.querySelectorAll('#pad button:not(#leave), #saveList, #resetRound').forEach(b => b.disabled = !ready);
+    if (!saved) setStatus($('remoteStatus'), 'off', '未連線');
+    else if (ready) setStatus($('remoteStatus'), 'on', '已連線');
+    else if (view) setStatus($('remoteStatus'), 'off', '已中斷，重新連線中');
+    else setStatus($('remoteStatus'), 'wait', '連線中');
+    if (!view) { $('resultInfo').textContent = '尚未連上桌機'; $('resultName').textContent = ''; $('hideResult').hidden = true; return; }
+    showPage();
+    $('resultInfo').textContent = view.message || (view.winner ? '抽中' : '尚未抽籤') +
+      (view.names.length ? (view.repeat ? `・共 ${view.names.length} 位，可重複` : `・本輪剩 ${view.left} 位`) : '・名單是空的');
+    $('resultName').textContent = view.message ? '' : view.winner;
+    $('hideResult').hidden = !view.showing;
+  }
+
+  function drop() { // 結束目前連線；計時器會自動重連
+    ready = false; conn = null;
+    const p = peer; peer = null;
+    if (p) p.destroy();
+    if (pending.size) { pending.forEach(clearTimeout); pending.clear(); notice('剛才的操作可能沒有送達，請看投影畫面確認。'); }
+    retry = Date.now() + 1500;
+    render();
+  }
+
+  function connect() {
+    if (typeof Peer === 'undefined') { notice('連線元件載入失敗，請重新整理。'); return; }
+    startedAt = Date.now();
+    const p = peer = new Peer(PEER_OPTIONS);
+    const mine = () => p === peer;
+    p.on('open', () => {
+      if (!mine()) return;
+      const c = conn = p.connect(PREFIX + saved.code, { reliable: true });
+      c.on('open', () => mine() && c.send({ t: 'hello', token: saved.token }));
+      c.on('data', m => {
+        if (!mine() || !m) return;
+        lastSeen = Date.now();
+        if (m.t === 'state') { if (!ready) notice(''); ready = true; view = m.view; render(); }
+        else if (m.t === 'ack') { clearTimeout(pending.get(m.id)); pending.delete(m.id); }
+        else if (m.t === 'reject') forget('這個配對碼已被使用。請在桌機重新產生配對碼。');
+      });
+      c.on('close', () => mine() && drop());
+      c.on('error', () => mine() && drop());
+    });
+    p.on('error', e => {
+      if (!mine() || ready) return; // 已直連時，配對服務中斷不影響操作
+      drop();
+      notice(e.type === 'peer-unavailable' ? '找不到桌機。請確認桌機頁面已開啟、配對碼正確。' : '連不上配對服務，請檢查網路。會自動重試。');
+    });
+  }
+
+  function forget(text) {
+    saved = null; view = null;
+    store('localStorage', 'remote', null);
+    if ($('listDialog').open) $('listDialog').close();
+    drop();
+    notice(text || '');
+  }
+  function pairWith(code) {
+    // 同一配對碼沿用原本的憑證，重新整理或重掃才能接回
+    if (!saved || saved.code !== code) { saved = { code, token: randomText(32) }; view = null; }
+    store('localStorage', 'remote', saved);
+    notice('');
+    drop(); retry = 0; connect();
+  }
+
+  act = (name, value) => {
+    if (!ready || !conn || !conn.open) { notice('尚未連線，指令沒有送出。'); return; }
+    const id = nextId++;
+    notice('');
+    pending.set(id, setTimeout(() => { pending.delete(id); notice('桌機沒有回應，請看投影畫面確認。'); }, 3000));
+    conn.send({ t: 'cmd', id, name, value });
+  };
+
+  $('join').onsubmit = e => {
+    e.preventDefault();
+    const code = $('codeInput').value.trim().toUpperCase();
+    if (code.length !== 6) { notice('配對碼是 6 個字。'); return; }
+    pairWith(code);
+  };
+  $('leave').onclick = () => { history.replaceState(null, '', '#remote'); forget(); };
+
+  setInterval(() => {
+    const now = Date.now();
+    if (!saved) return;
+    if (!peer) { if (now > retry) connect(); }
+    else if (ready) {
+      if (now - lastSeen > DEAD_MS) drop();
+      else if (conn && conn.open) conn.send({ t: 'ping' });
+    } else if (now - startedAt > 15000) {
+      drop();
+      notice('連不到桌機。請確認兩台裝置在同一個 Wi-Fi；若仍失敗，網路可能禁止裝置互連，可改用手機熱點。');
+    }
+  }, PING_MS);
+
+  if (scanned) pairWith(scanned);
+  else if (saved) connect();
+  render();
+}
+
+/* ---------- 進入點 ---------- */
+const scan = location.hash.match(/^#r=([A-Z2-9]{6})$/i);
+if (scan) startRemote(scan[1].toUpperCase());
+else if (location.hash === '#host') startHost();
+else if (location.hash === '#remote') startRemote();
+else $('home').hidden = false;
+$('asHost').onclick = () => { location.hash = 'host'; };
+$('asRemote').onclick = () => { location.hash = 'remote'; };
+addEventListener('hashchange', () => location.reload());
+</script>
+</body>
+</html>
